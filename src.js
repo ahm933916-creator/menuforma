@@ -445,7 +445,9 @@ async function load() {
 }
 
 function managerNumber() {
-  return String(settings.manager_whatsapp || managerWhatsApp).replace(/\D/g, '');
+  return String(settings.manager_whatsapp || managerWhatsApp)
+    .replace(/\D/g, '')
+    .replace(/^00/, '');
 }
 
 function applyTheme() {
