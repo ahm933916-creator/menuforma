@@ -1010,22 +1010,26 @@ footer {
 }
 
 .manager-entry {
-  width: 42px;
+  width: auto;
   height: 42px;
-  padding: 0;
-  flex: 0 0 42px;
+  min-width: 108px;
+  padding: 0 14px;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border-color);
+  border: 1px solid #c9ced5;
   border-radius: 12px;
-  background: var(--surface);
-  color: #111111;
-  font-size: 20px;
+  background: linear-gradient(145deg, #f4f5f6, #d9dde2);
+  color: #303842;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 3px 9px rgba(55, 65, 81, .14), inset 0 1px rgba(255, 255, 255, .8);
 }
 
 .manager-entry:hover {
-  background: var(--primary-light);
-  box-shadow: none;
+  background: linear-gradient(145deg, #ffffff, #dfe3e8);
+  color: #1f2933;
+  box-shadow: 0 5px 12px rgba(55, 65, 81, .18), inset 0 1px rgba(255, 255, 255, .9);
 }
 
 .store-header-actions {
@@ -1067,9 +1071,9 @@ footer {
   width: auto;
   min-width: 86px;
   padding: 0 8px;
-  background: var(--surface);
-  color: #111111;
-  border-color: var(--border-color);
+  background: linear-gradient(145deg, #f4f5f6, #d9dde2);
+  color: #303842;
+  border-color: #c9ced5;
   font-size: 12px;
 }
 
@@ -1293,6 +1297,15 @@ footer {
 .category-card.active .category-image {
   border-color: var(--primary);
   transform: translateY(-2px);
+}
+
+.category-card.featured-offers .category-image {
+  background: linear-gradient(145deg, #fff4c7, #f0c85b);
+  color: #8a6210;
+}
+
+.category-card.featured-offers.active .category-image {
+  border-color: #c79b2d;
 }
 
 .store-contact {

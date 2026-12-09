@@ -482,11 +482,6 @@ function render() {
       }
       document.querySelector('[data-page="favorites"]')?.click();
     });
-    document.querySelector('#offerBtn')?.addEventListener('click', () => {
-      activeCategory = 'offers';
-      document.querySelector('#products').scrollIntoView({ behavior: 'smooth' });
-      bindCustomer();
-    });
     return;
   }
 
@@ -559,7 +554,6 @@ function customerView() {
         <div class="store-header-actions">
           <button class="main-menu-trigger" id="mainMenuToggle" aria-label="القائمة الرئيسية" title="القائمة الرئيسية"><span aria-hidden="true">☰</span></button>
           <button class="favorite-header-button" id="favoriteBtn" aria-label="المنتجات المفضلة" title="المفضلة">♡</button>
-          <button class="offer-header-button" id="offerBtn" aria-label="عرض العروض" title="العروض">عروض</button>
           ${currentCustomer ? `<span class="customer-greeting">اهلا وسهلا ${esc(currentCustomer.full_name)}</span>` : ''}
           <button class="manager-entry ${currentCustomer ? 'logout-entry' : ''}" id="loginBtn" aria-label="${currentCustomer ? 'تسجيل خروج الزبون' : 'تسجيل دخول الزبون'}" title="${currentCustomer ? 'تسجيل خروج' : 'تسجيل دخول'}">${currentCustomer ? 'تسجيل خروج' : 'تسجيل دخول'}</button>
         </div>
@@ -587,9 +581,13 @@ function customerView() {
             <div><h2>التصنيفات</h2><p>عرض المنتجات حسب النوع</p></div>
           </div>
           <div class="categorybar catalog-chips">
-            <button class="category-card active" data-cat="all" aria-label="عرض كل المنتجات">
+            <button class="category-card active" data-cat="all" aria-label="عرض جميع البيانات">
               <span class="category-image"><span aria-hidden="true">▦</span></span>
-              <span>عرض الكل</span>
+              <span>جميع البيانات</span>
+            </button>
+            <button class="category-card featured-offers" data-cat="offers" aria-label="عرض العروض المميزة">
+              <span class="category-image"><span aria-hidden="true">★</span></span>
+              <span>عروض مميزة</span>
             </button>
             ${categories.map(category => `
               <button class="category-card" data-cat="${esc(category.id)}" aria-label="عرض ${esc(category.name)}">
