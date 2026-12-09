@@ -1377,7 +1377,7 @@ async function shareMessageWithImages({ title, message, items, logoUrl }) {
   context.fillStyle = '#ffffff';
   context.font = '800 42px Tajawal, Arial';
   context.fillText(title, width - 55, 72);
-  const logo = await loadCanvasImage(logoUrl);
+  const logo = await loadCanvasImage(logoUrl || '/icon.svg');
   if (logo) {
     context.save();
     context.beginPath();
