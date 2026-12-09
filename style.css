@@ -2203,6 +2203,69 @@ body.menu-open {
   text-align: center;
 }
 
+.bulk-offer-form {
+  display: grid;
+  gap: 18px;
+}
+
+.bulk-offer-section {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: #fbfcfb;
+}
+
+.bulk-offer-section h3 {
+  margin: 0;
+  color: var(--primary-dark);
+}
+
+.bulk-product-list,
+.bulk-customer-list {
+  display: grid;
+  gap: 8px;
+}
+
+.bulk-product-row {
+  display: grid;
+  grid-template-columns: auto 50px minmax(110px, 1fr) minmax(125px, auto) minmax(150px, auto);
+  align-items: center;
+  gap: 10px;
+  padding: 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  background: #fff;
+}
+
+.bulk-product-row img,
+.bulk-product-placeholder {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.bulk-product-name { font-weight: 800; }
+.bulk-old-price { color: var(--text-muted); font-size: 13px; }
+.bulk-new-price { display: flex !important; align-items: center; gap: 7px; font-size: 13px; }
+.bulk-new-price input { width: 100px; padding: 8px; }
+.bulk-select-all { font-weight: 800; }
+.bulk-customer-list { max-height: 220px; overflow-y: auto; }
+
+@media (max-width: 760px) {
+  .bulk-product-row {
+    grid-template-columns: auto 48px 1fr;
+  }
+  .bulk-old-price,
+  .bulk-new-price { grid-column: 3; }
+}
+
 .sr-only {
   width: 1px;
   height: 1px;

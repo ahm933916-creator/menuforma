@@ -167,6 +167,7 @@ let activeCategory = 'all';
 let searchQuery = '';
 let favoriteIds = [];
 let currentCustomer = null;
+let bulkOfferDraft = null;
 
 function normalizePhone(phone) {
   return String(phone || '').replace(/\D/g, '').replace(/^00/, '');
@@ -1445,7 +1446,7 @@ function showMessagePreview({ title, description, recipient, message, items = []
   modal.onclick = event => { if (event.target === modal) modal.remove(); };
 }
 
-async function openPdfInvoice({ title, message, items, date }) {
+async function openPdfInvoice({ title, message, items, date, showTotal = true }) {
   const localProductImages = {
     p1001: '/products/phone.jpg', p1002: '/products/iphone.jpg', p1003: '/products/tv.jpg',
     p1004: '/products/laptop.jpg', p1005: '/products/xiaomi.jpg', p1006: '/products/headphones.jpg'
@@ -1476,7 +1477,7 @@ async function openPdfInvoice({ title, message, items, date }) {
         <div style="display:grid;gap:5px;font-size:16px;min-width:0"><strong style="font-size:18px">${esc(item.name)}</strong><span>الكمية: ${item.quantity}</span><b>${money(item.price * item.quantity)}</b></div>
       </article>`).join('')}
     </section>
-    <div style="margin-top:16px;padding-top:10px;border-top:2px solid #19784d;font-size:22px;font-weight:800">الإجمالي: ${money(items.reduce((sum, item) => sum + item.price * item.quantity, 0))}</div>
+    ${showTotal ? `<div style="margin-top:16px;padding-top:10px;border-top:2px solid #19784d;font-size:22px;font-weight:800">الإجمالي: ${money(items.reduce((sum, item) => sum + item.price * item.quantity, 0))}</div>` : ''}
   `;
   document.body.append(invoice);
 
@@ -2187,14 +2188,42 @@ function adminSection() {
   }
 
   return `
-    <h2>رسائل العروض</h2>
-
-    <p class="muted">
-      تجهيز رسالة بالمنتجات التي عليها عرض.
-      الإرسال الجماعي التلقائي يحتاج ربط WhatsApp Business API.
-    </p>
-
-    <button id="offerMsg">تجهيز رسالة واتساب</button>
+    <h2>رسالة جماعية للزبائن</h2>
+    <p class="muted">اختر المنتجات، اكتب نص العرض، ثم حدد كل الزبائن أو زبائن محددين لإنشاء ملف PDF وإرسال النص لهم.</p>
+    <form class="bulk-offer-form" id="bulkOfferForm">
+      <label>
+        نص العرض في بداية ملف PDF
+        <textarea name="offer_intro" rows="3" required placeholder="عرض خاص لفترة محدودة...">${esc(bulkOfferDraft?.intro || '')}</textarea>
+      </label>
+      <section class="bulk-offer-section">
+        <h3>منتجات العرض والأسعار</h3>
+        <div class="bulk-product-list">
+          ${products.map(product => `
+            <div class="bulk-product-row">
+              <input class="bulk-offer-product-check" type="checkbox" data-bulk-product="${esc(product.id)}" ${bulkOfferDraft?.items?.some(item => item.id === product.id) ? 'checked' : ''}>
+              ${product.image_url ? `<img src="${esc(product.image_url)}" alt="">` : '<span class="bulk-product-placeholder">▦</span>'}
+              <span class="bulk-product-name">${esc(product.name)}</span>
+              <span class="bulk-old-price">السعر القديم: ${money(product.price)}</span>
+              <label class="bulk-new-price">السعر الجديد<input type="number" min="0" step="any" name="offer_price_${esc(product.id)}" value="${bulkOfferDraft?.items?.find(item => item.id === product.id)?.price ?? product.offer_price ?? product.price}" disabled></label>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+      <section class="bulk-offer-section">
+        <h3>الزبائن المستهدفون</h3>
+        <label class="bulk-select-all"><input type="checkbox" id="bulkAllCustomers" checked> إرسال إلى جميع الزبائن</label>
+        <div class="bulk-customer-list">
+          ${customers.map(customer => `
+            <label><input type="checkbox" data-bulk-customer="${esc(customer.id)}" disabled> ${esc(customer.full_name || 'زبون')} · ${esc(customer.phone)}</label>
+          `).join('') || '<span class="muted">لا يوجد زبائن مسجلون بعد.</span>'}
+        </div>
+      </section>
+      <div class="actions">
+        <button type="button" id="generateBulkOfferPdf">إنشاء PDF للعرض</button>
+        <button type="button" class="secondary" id="sendBulkOffer">إرسال للزبائن المحددين</button>
+      </div>
+      <small class="muted">سيتم فتح محادثات واتساب للزبائن المحددين فقط. إرفاق PDF تلقائياً يحتاج WhatsApp Business API.</small>
+    </form>
   `;
 }
 
@@ -2452,25 +2481,81 @@ function bindAdmin() {
   document.querySelector('#importBackup')
     ?.addEventListener('change', importBackup);
 
-  document.querySelector('#offerMsg')?.addEventListener('click', () => {
-    const items = products.filter(p => p.is_offer);
+  bindBulkOffer();
+}
 
-    if (!items.length) return alert('لا توجد منتجات عروض');
+function bindBulkOffer() {
+  const form = document.querySelector('#bulkOfferForm');
+  if (!form) return;
 
-    const msg =
-      `عروض ${settings.store_name}\n` +
-      items.map(p =>
-        `${p.name}: ${p.offer_price ?? p.price} ${settings.currency}`
-      ).join('\n');
+  const allCustomers = form.querySelector('#bulkAllCustomers');
+  const customerChecks = [...form.querySelectorAll('[data-bulk-customer]')];
+  const productChecks = [...form.querySelectorAll('[data-bulk-product]')];
 
-    showMessagePreview({
-      title: 'رسالة العروض جاهزة',
-      description: 'تم تجهيز رسالة العروض داخل التطبيق لمراجعتها ونسخها.',
-      recipient: 'رسالة عروض عامة',
-      message: msg,
-      items
-    });
+  const updateCustomerSelection = () => {
+    customerChecks.forEach(input => { input.disabled = allCustomers.checked; });
+  };
+  allCustomers.onchange = updateCustomerSelection;
+  updateCustomerSelection();
+
+  productChecks.forEach(check => {
+    const priceInput = form.elements[`offer_price_${check.dataset.bulkProduct}`];
+    check.onchange = () => { priceInput.disabled = !check.checked; };
+    priceInput.disabled = !check.checked;
   });
+
+  const collectDraft = () => {
+    const intro = String(form.elements.offer_intro.value || '').trim();
+    const selectedProducts = productChecks.filter(input => input.checked).map(input => {
+      const product = products.find(item => item.id === input.dataset.bulkProduct);
+      const price = Number(form.elements[`offer_price_${product.id}`].value);
+      return { ...product, old_price: product.price, price, offer_price: price, quantity: 1 };
+    }).filter(item => Number.isFinite(item.price) && item.price >= 0);
+    const selectedCustomers = allCustomers.checked
+      ? [...customers]
+      : customerChecks.filter(input => input.checked).map(input => customers.find(customer => customer.id === input.dataset.bulkCustomer)).filter(Boolean);
+
+    if (!intro) throw new Error('اكتب نص العرض أولاً');
+    if (!selectedProducts.length) throw new Error('اختر منتجاً واحداً على الأقل');
+    if (!selectedCustomers.length) throw new Error('اختر زبوناً واحداً على الأقل');
+    return { intro, items: selectedProducts, customers: selectedCustomers };
+  };
+
+  document.querySelector('#generateBulkOfferPdf')?.addEventListener('click', () => {
+    try {
+      bulkOfferDraft = collectDraft();
+      const message = formatBulkOfferMessage(bulkOfferDraft);
+      openPdfInvoice({
+        title: `عرض خاص - ${settings.store_name}`,
+        message,
+        items: bulkOfferDraft.items,
+        date: new Date().toLocaleString('ar'),
+        showTotal: false
+      });
+    } catch (error) {
+      alert(error.message);
+    }
+  });
+
+  document.querySelector('#sendBulkOffer')?.addEventListener('click', () => {
+    try {
+      bulkOfferDraft = collectDraft();
+      const message = formatBulkOfferMessage(bulkOfferDraft);
+      bulkOfferDraft.customers.forEach(customer => {
+        const phone = String(customer.phone || '').replace(/\D/g, '').replace(/^00/, '');
+        if (phone) window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+      });
+      alert(`تم تجهيز الإرسال لـ ${bulkOfferDraft.customers.length} زبون محدد. سيحتاج كل رابط إلى تأكيد الإرسال من واتساب.`);
+    } catch (error) {
+      alert(error.message);
+    }
+  });
+}
+
+function formatBulkOfferMessage(draft) {
+  return `${draft.intro}\n\n${draft.items.map(item =>
+    `${item.name}\nالسعر القديم: ${item.old_price} ${settings.currency}\nسعر العرض: ${item.offer_price} ${settings.currency}`
+  ).join('\n\n')}`;
 }
 
 async function exportBackup() {
