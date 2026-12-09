@@ -1351,7 +1351,7 @@ function showMessagePreview({ title, description, recipient, message, items = []
     button.disabled = true;
     button.textContent = 'جاري تجهيز الصورة...';
     try {
-      await shareMessageWithImages({ title, message, items });
+      await shareMessageWithImages({ title, message, items, logoUrl: settings.logo_url });
     } finally {
       button.disabled = false;
       button.textContent = 'إرسال الرسالة مع الصور';
@@ -1360,7 +1360,7 @@ function showMessagePreview({ title, description, recipient, message, items = []
   modal.onclick = event => { if (event.target === modal) modal.remove(); };
 }
 
-async function shareMessageWithImages({ title, message, items }) {
+async function shareMessageWithImages({ title, message, items, logoUrl }) {
   const canvas = document.createElement('canvas');
   const width = 1200;
   const itemRows = Math.max(1, Math.ceil(items.length / 3));
@@ -1377,6 +1377,21 @@ async function shareMessageWithImages({ title, message, items }) {
   context.fillStyle = '#ffffff';
   context.font = '800 42px Tajawal, Arial';
   context.fillText(title, width - 55, 72);
+  const logo = await loadCanvasImage(logoUrl);
+  if (logo) {
+    context.save();
+    context.beginPath();
+    context.roundRect(45, 20, 78, 78, 16);
+    context.clip();
+    context.drawImage(logo, 45, 20, 78, 78);
+    context.restore();
+  } else {
+    context.fillStyle = '#ffffff';
+    context.font = '800 42px Tajawal, Arial';
+    context.textAlign = 'left';
+    context.fillText(String(settings.store_name || 'ط').slice(0, 1), 72, 75);
+    context.textAlign = 'right';
+  }
   context.fillStyle = '#20352a';
   context.font = '28px Tajawal, Arial';
 
@@ -1387,15 +1402,7 @@ async function shareMessageWithImages({ title, message, items }) {
   const cardWidth = 350;
   const cardHeight = 160;
   const gap = 22;
-  const loadImage = item => new Promise(resolve => {
-    if (!item.image_url) return resolve(null);
-    const image = new Image();
-    image.crossOrigin = 'anonymous';
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = item.image_url;
-  });
-  const images = await Promise.all(items.map(loadImage));
+  const images = await Promise.all(items.map(item => loadCanvasImage(item.image_url)));
 
   items.forEach((item, index) => {
     const column = index % 3;
@@ -1415,6 +1422,12 @@ async function shareMessageWithImages({ title, message, items }) {
       context.clip();
       context.drawImage(images[index], x + cardWidth - 135, y + 15, 115, 115);
       context.restore();
+    } else {
+      context.fillStyle = '#19784d';
+      context.font = '800 22px Tajawal, Arial';
+      context.textAlign = 'center';
+      context.fillText('صورة المنتج', x + cardWidth - 77, y + 80);
+      context.textAlign = 'right';
     }
     context.fillStyle = '#20352a';
     context.font = '800 23px Tajawal, Arial';
@@ -1443,6 +1456,28 @@ async function shareMessageWithImages({ title, message, items }) {
   const phone = managerNumber();
   if (phone) window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
   alert('تم تنزيل صورة الرسالة. أرفقها في محادثة واتساب المدير المفتوحة.');
+}
+
+function loadCanvasImage(url) {
+  if (!url) return Promise.resolve(null);
+
+  const sources = [
+    url,
+    `https://images.weserv.nl/?url=${encodeURIComponent(url)}`
+  ];
+
+  return new Promise(resolve => {
+    const trySource = index => {
+      if (index >= sources.length) return resolve(null);
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.referrerPolicy = 'no-referrer';
+      image.onload = () => resolve(image);
+      image.onerror = () => trySource(index + 1);
+      image.src = sources[index];
+    };
+    trySource(0);
+  });
 }
 
 async function checkout(formData) {
@@ -1508,8 +1543,8 @@ ${order.items.map(x =>
 
   await load();
   showMessagePreview({
-    title: 'رسالة الطلب جاهزة',
-    description: 'تم حفظ الطلب داخل التطبيق وتجهيز الرسالة للمعاينة.',
+    title: settings.store_name || 'اسم المتجر',
+    description: 'تم حفظ الطلب وتجهيز الرسالة مع صور المنتجات.',
     recipient: managerNumber() || 'لم يتم تحديد رقم المدير',
     message: msg,
     items: order.items
