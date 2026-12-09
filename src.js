@@ -1035,8 +1035,9 @@ function bindCustomer() {
   refreshCart();
 }
 
-function openCustomerOrders() {
-  const phone = prompt('أدخل رقم الهاتف المستخدم عند الطلب:');
+async function openCustomerOrders() {
+  orders = await all('orders');
+  const phone = currentCustomer?.phone || prompt('أدخل رقم الهاتف المستخدم عند الطلب:');
   if (!phone) return;
 
   const digits = phone.replace(/\D/g, '');
@@ -1051,9 +1052,12 @@ function openCustomerOrders() {
       <div class="my-orders-list">
         ${matches.map(order => `
           <article class="my-order">
-            <b>${new Date(order.created_at).toLocaleString('ar')}</b>
+            <b>طلب بتاريخ ${new Date(order.created_at).toLocaleString('ar')}</b>
             <span>${esc(order.status || 'جديد')} · ${money(order.total)}</span>
             <small>${(order.items || []).map(item => `${esc(item.name)} × ${item.quantity}`).join('، ')}</small>
+            ${canEditOrder(order)
+              ? `<button type="button" class="secondary order-edit-button" data-edit-order="${esc(order.id)}">تعديل الطلب</button>`
+              : '<small class="order-locked">لا يمكن تعديل الطلب الآن، يرجى التواصل معنا.</small>'}
           </article>
         `).join('') || '<p class="muted">لا توجد طلبات مرتبطة بهذا الرقم.</p>'}
       </div>
@@ -1062,8 +1066,85 @@ function openCustomerOrders() {
   `;
   document.body.append(modal);
   modal.querySelector('#closeOrders').onclick = () => modal.remove();
+  modal.querySelectorAll('[data-edit-order]').forEach(button => {
+    button.onclick = () => {
+      const order = orders.find(item => item.id === button.dataset.editOrder);
+      if (!order) return;
+      modal.remove();
+      openOrderEditDialog(order);
+    };
+  });
   modal.onclick = event => {
     if (event.target === modal) modal.remove();
+  };
+}
+
+function canEditOrder(order) {
+  return ['جديد', 'قيد التجهيز'].includes(order.status || 'جديد');
+}
+
+function openOrderEditDialog(order) {
+  if (!canEditOrder(order)) {
+    alert('لا يمكن تعديل الطلب الآن، يرجى التواصل معنا.');
+    return;
+  }
+
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+  modal.innerHTML = `
+    <form class="dialog order-edit-dialog" id="orderEditForm">
+      <h2>تعديل الطلب</h2>
+      <p class="muted">يمكنك تعديل الطلب لأنه ما زال «${esc(order.status || 'جديد')}».</p>
+      <label>الاسم الكامل<input name="full_name" required value="${esc(order.customer_name)}"></label>
+      <label>رقم الهاتف<input name="phone" required inputmode="numeric" value="${esc(order.customer_phone)}"></label>
+      <label>المدينة / المنطقة<input name="region" required value="${esc(order.region)}"></label>
+      <label>العنوان بالتفصيل<input name="address_text" required value="${esc(order.address_text)}"></label>
+      <div class="order-edit-items">
+        <b>المنتجات والكميات</b>
+        ${order.items.map(item => `
+          <label class="order-edit-item">
+            <span>${esc(item.name)}<small>${money(item.price)} للقطعة</small></span>
+            <input name="quantity_${esc(item.id)}" type="number" min="0" step="1" value="${Number(item.quantity) || 0}">
+          </label>
+        `).join('')}
+      </div>
+      <div class="actions">
+        <button type="submit">حفظ التعديل</button>
+        <button type="button" class="secondary" id="cancelOrderEdit">إلغاء</button>
+      </div>
+    </form>
+  `;
+  document.body.append(modal);
+  modal.querySelector('#cancelOrderEdit').onclick = () => modal.remove();
+  modal.onclick = event => { if (event.target === modal) modal.remove(); };
+  modal.querySelector('#orderEditForm').onsubmit = async event => {
+    event.preventDefault();
+    if (!canEditOrder(order)) {
+      modal.remove();
+      return alert('لا يمكن تعديل الطلب الآن، يرجى التواصل معنا.');
+    }
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const phone = normalizePhone(data.get('phone'));
+    if (!/^\d{10}$/.test(phone)) return alert('رقم الهاتف يجب أن يتكون من 10 خانات');
+
+    const items = order.items.map(item => ({
+      ...item,
+      quantity: Math.max(0, Number(data.get(`quantity_${item.id}`)) || 0)
+    })).filter(item => item.quantity > 0);
+    if (!items.length) return alert('يجب أن يحتوي الطلب على منتج واحد على الأقل');
+
+    order.customer_name = String(data.get('full_name') || '').trim();
+    order.customer_phone = phone;
+    order.region = String(data.get('region') || '').trim();
+    order.address_text = String(data.get('address_text') || '').trim();
+    order.items = items;
+    order.total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    await put('orders', order);
+    orders = await all('orders');
+    modal.remove();
+    alert('تم تعديل الطلب بنجاح');
+    openCustomerOrders();
   };
 }
 
@@ -1300,7 +1381,7 @@ function loginDialog() {
   }
 }
 
-function showMessagePreview({ title, description, recipient, message, items = [] }) {
+function showMessagePreview({ title, description, recipient, message, items = [], date }) {
   const modal = document.createElement('div');
   modal.className = 'modal message-preview-modal';
   modal.innerHTML = `
@@ -1350,11 +1431,11 @@ function showMessagePreview({ title, description, recipient, message, items = []
     }
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
   };
-  modal.querySelector('#createPdf').onclick = () => openPdfInvoice({ title, message, items });
+  modal.querySelector('#createPdf').onclick = () => openPdfInvoice({ title, message, items, date });
   modal.onclick = event => { if (event.target === modal) modal.remove(); };
 }
 
-async function openPdfInvoice({ title, message, items }) {
+async function openPdfInvoice({ title, message, items, date }) {
   const localProductImages = {
     p1001: '/products/phone.jpg', p1002: '/products/iphone.jpg', p1003: '/products/tv.jpg',
     p1004: '/products/laptop.jpg', p1005: '/products/xiaomi.jpg', p1006: '/products/headphones.jpg'
@@ -1373,7 +1454,7 @@ async function openPdfInvoice({ title, message, items }) {
   invoice.innerHTML = `
     <header style="height:92px;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-radius:14px;background:#19784d;color:#fff;">
       <img src="${esc(settings.logo_url || '/icon.svg')}" style="width:64px;height:64px;object-fit:contain;border-radius:12px;background:#fff" onerror="this.src='/icon.svg'">
-      <h1 style="margin:0;font-size:32px">${esc(settings.store_name || title)}</h1>
+      <div style="text-align:right"><h1 style="margin:0;font-size:32px">${esc(settings.store_name || title)}</h1><small style="display:block;margin-top:4px;font-size:16px">التاريخ: ${esc(date || new Date().toLocaleString('ar'))}</small></div>
     </header>
     <h2 style="margin:12px 0 7px;color:#12643e;font-size:24px">${esc(title)}</h2>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;padding:8px 16px;border:1px solid #dce6df;border-radius:12px;background:#f7faf7;font-size:18px;line-height:1.45">
@@ -1604,9 +1685,11 @@ async function checkout(formData) {
   await put('customers', customer);
 
   cart = [];
+  refreshCart();
 
   const msg = `
 طلب جديد ${order.id}
+التاريخ: ${new Date(order.created_at).toLocaleString('ar')}
 الاسم: ${full_name}
 الهاتف: ${phone}
 المدينة / المنطقة: ${region}
@@ -1626,7 +1709,8 @@ ${order.items.map(x =>
     description: 'تم حفظ الطلب وتجهيز الرسالة مع صور المنتجات.',
     recipient: managerNumber() || 'لم يتم تحديد رقم المدير',
     message: msg,
-    items: order.items
+    items: order.items,
+    date: new Date(order.created_at).toLocaleString('ar')
   });
 }
 

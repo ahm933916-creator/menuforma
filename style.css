@@ -2131,6 +2131,67 @@ body.menu-open {
   color: var(--text-muted);
 }
 
+.order-edit-button {
+  width: fit-content;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.order-locked {
+  display: block;
+  padding-top: 4px;
+  color: var(--danger) !important;
+  font-weight: 700;
+}
+
+.order-edit-dialog {
+  max-height: min(88vh, 760px);
+  overflow-y: auto;
+}
+
+.order-edit-dialog label {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.order-edit-items {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: #f8faf8;
+}
+
+.order-edit-item {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.order-edit-item:last-child {
+  border-bottom: 0;
+}
+
+.order-edit-item span {
+  display: grid;
+  gap: 2px;
+}
+
+.order-edit-item small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.order-edit-item input {
+  width: 76px;
+  text-align: center;
+}
+
 .sr-only {
   width: 1px;
   height: 1px;
