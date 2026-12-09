@@ -705,6 +705,131 @@ tr:hover td {
   box-shadow: none;
 }
 
+.message-preview-dialog {
+  width: min(100%, 560px);
+}
+
+.message-preview-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: #e3f4e9;
+  color: #19784d;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.message-preview-status span {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: #19784d;
+  color: #fff;
+  font-size: 12px;
+}
+
+.message-preview-description {
+  margin: -7px 0 0;
+  color: var(--text-muted);
+}
+
+.message-recipient {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  background: #f6f7f8;
+  font-size: 13px;
+}
+
+.message-recipient span {
+  color: var(--text-muted);
+}
+
+.message-preview-field {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.message-preview-field textarea {
+  min-height: 220px;
+  resize: vertical;
+  direction: rtl;
+  line-height: 1.8;
+  background: #fafbfb;
+}
+
+.message-products {
+  display: grid;
+  gap: 8px;
+}
+
+.message-product-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.message-product-item {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  background: #fafbfb;
+}
+
+.message-product-item img,
+.message-product-placeholder {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 20px;
+}
+
+.message-product-item div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.message-product-item strong,
+.message-product-item small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-product-item strong {
+  font-size: 12px;
+}
+
+.message-product-item small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.message-preview-actions button {
+  min-width: 130px;
+}
+
 .danger {
   background: var(--danger);
 }

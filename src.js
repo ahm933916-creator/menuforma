@@ -842,7 +842,7 @@ function openCartDialog() {
         <label class="checkout-field"><span aria-hidden="true">▦</span><span class="sr-only">المدينة والمنطقة</span><input name="region" placeholder="المدينة / المنطقة" autocomplete="address-level2" value="${esc(currentCustomer?.region || '')}" required></label>
         <label class="checkout-field checkout-field-large"><span aria-hidden="true">⌂</span><span class="sr-only">عنوان التوصيل بالتفصيل</span><textarea name="address_text" placeholder="عنوان التوصيل بالتفصيل" autocomplete="street-address" required>${esc(currentCustomer?.address_text || '')}</textarea></label>
         <label class="checkout-field checkout-field-large"><span aria-hidden="true">☰</span><span class="sr-only">ملاحظات إضافية اختيارية</span><textarea name="notes" placeholder="ملاحظات إضافية (اختياري)"></textarea></label>
-        <button class="checkout-submit" type="submit" ${cart.length ? '' : 'disabled'}><span aria-hidden="true">▣</span> إرسال الطلب إلى واتساب المدير</button>
+        <button class="checkout-submit" type="submit" ${cart.length ? '' : 'disabled'}><span aria-hidden="true">▣</span> تأكيد الطلب وإنشاء الرسالة</button>
       </form>
     </div>
   `;
@@ -855,14 +855,10 @@ function openCartDialog() {
   });
   modal.querySelector('#checkoutForm').onsubmit = event => {
     event.preventDefault();
-    const checkoutWindow = managerNumber()
-      ? window.open('about:blank', '_blank')
-      : null;
 
-    checkout(new FormData(event.currentTarget), checkoutWindow)
+    checkout(new FormData(event.currentTarget))
       .then(() => modal.remove())
       .catch(error => {
-        checkoutWindow?.close();
         alert('تعذر حفظ الطلب: ' + error.message);
       });
   };
@@ -1300,7 +1296,63 @@ function loginDialog() {
   }
 }
 
-async function checkout(formData, checkoutWindow) {
+function showMessagePreview({ title, description, recipient, message, items = [] }) {
+  const modal = document.createElement('div');
+  modal.className = 'modal message-preview-modal';
+  modal.innerHTML = `
+    <div class="dialog message-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="messagePreviewTitle">
+      <div class="message-preview-status"><span aria-hidden="true">✓</span> تمت العملية بنجاح</div>
+      <h2 id="messagePreviewTitle">${esc(title)}</h2>
+      <p class="message-preview-description">${esc(description)}</p>
+      <div class="message-recipient"><span>المستلم</span><b>${esc(recipient || 'غير محدد')}</b></div>
+      <label class="message-preview-field">
+        نص الرسالة
+        <textarea id="messagePreviewText" readonly>${esc(message)}</textarea>
+      </label>
+      ${items.length ? `
+        <div class="message-products">
+          <b>صور المنتجات المرفقة</b>
+          <div class="message-product-list">
+            ${items.map(item => `
+              <article class="message-product-item">
+                ${item.image_url
+                  ? `<img src="${esc(item.image_url)}" alt="${esc(item.name)}">`
+                  : '<span class="message-product-placeholder" aria-hidden="true">▦</span>'}
+                <div>
+                  <strong>${esc(item.name)}</strong>
+                  <small>الكمية: ${item.quantity} · ${money(item.price * item.quantity)}</small>
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+      <div class="actions message-preview-actions">
+        <button type="button" id="copyMessage">نسخ الرسالة</button>
+        <button type="button" class="secondary" id="closeMessagePreview">إغلاق</button>
+      </div>
+      <small class="muted">لم يتم فتح واتساب ويب. يمكنك نسخ الرسالة ومشاركتها لاحقاً من التطبيق الذي تختاره.</small>
+    </div>
+  `;
+  document.body.append(modal);
+
+  modal.querySelector('#closeMessagePreview').onclick = () => modal.remove();
+  modal.querySelector('#copyMessage').onclick = async () => {
+    const text = modal.querySelector('#messagePreviewText').value;
+    try {
+      await navigator.clipboard.writeText(text);
+      modal.querySelector('#copyMessage').textContent = 'تم نسخ الرسالة';
+    } catch {
+      const textarea = modal.querySelector('#messagePreviewText');
+      textarea.select();
+      document.execCommand('copy');
+      modal.querySelector('#copyMessage').textContent = 'تم نسخ الرسالة';
+    }
+  };
+  modal.onclick = event => { if (event.target === modal) modal.remove(); };
+}
+
+async function checkout(formData) {
   if (!cart.length) return alert('السلة فارغة');
 
   const full_name = String(formData.get('full_name') || '').trim();
@@ -1361,23 +1413,14 @@ ${order.items.map(x =>
 الإجمالي: ${order.total} ${settings.currency}
 `;
 
-  const whatsapp = managerNumber();
   await load();
-
-  if (!whatsapp) {
-    alert('تم حفظ الطلب محلياً، لكن لم يُرسل إلى واتساب. أضف رقم المدير من إعدادات المتجر.');
-    return;
-  }
-
-  const whatsappUrl = `https://wa.me/${whatsapp}?text=${encodeURIComponent(msg)}`;
-
-  if (checkoutWindow && !checkoutWindow.closed) {
-    checkoutWindow.location.href = whatsappUrl;
-    alert('تم حفظ الطلب. أرسل الرسالة من واتساب لإكمال الطلب.');
-    return;
-  }
-
-  window.location.assign(whatsappUrl);
+  showMessagePreview({
+    title: 'رسالة الطلب جاهزة',
+    description: 'تم حفظ الطلب داخل التطبيق وتجهيز الرسالة للمعاينة.',
+    recipient: managerNumber() || 'لم يتم تحديد رقم المدير',
+    message: msg,
+    items: order.items
+  });
 }
 
 function adminView() {
@@ -2097,10 +2140,13 @@ function bindAdmin() {
         `${p.name}: ${p.offer_price ?? p.price} ${settings.currency}`
       ).join('\n');
 
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(msg)}`,
-      '_blank'
-    );
+    showMessagePreview({
+      title: 'رسالة العروض جاهزة',
+      description: 'تم تجهيز رسالة العروض داخل التطبيق لمراجعتها ونسخها.',
+      recipient: 'رسالة عروض عامة',
+      message: msg,
+      items
+    });
   });
 }
 
