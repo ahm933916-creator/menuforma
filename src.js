@@ -93,7 +93,7 @@ const defaults = {
       category_id: 'cat1',
       name: 'Galaxy S25 Ultra',
       description: 'هاتف رائد بكاميرا عالية الدقة وشاشة Dynamic AMOLED.',
-      image_url: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85',
+      image_url: '/products/phone.jpg',
       price: 950,
       is_offer: false
     },
@@ -102,7 +102,7 @@ const defaults = {
       category_id: 'cat1',
       name: 'iPhone 16 Pro',
       description: 'تصميم متين، أداء سريع، ونظام كاميرا احترافي.',
-      image_url: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85',
+      image_url: '/products/iphone.jpg',
       price: 1100,
       is_offer: false
     },
@@ -111,7 +111,7 @@ const defaults = {
       category_id: 'cat3',
       name: 'Smart TV 55',
       description: 'شاشة 4K ذكية لتجربة مشاهدة واضحة وغنية.',
-      image_url: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?auto=format&fit=crop&w=900&q=85',
+      image_url: '/products/tv.jpg',
       price: 620,
       is_offer: false
     },
@@ -120,7 +120,7 @@ const defaults = {
       category_id: 'cat2',
       name: 'Laptop Pro',
       description: 'حاسوب محمول عملي للعمل والدراسة.',
-      image_url: 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85',
+      image_url: '/products/laptop.jpg',
       price: 780,
       is_offer: false
     },
@@ -129,7 +129,7 @@ const defaults = {
       category_id: 'cat1',
       name: 'Xiaomi Note Pro',
       description: 'هاتف بشاشة كبيرة وبطارية تدوم طوال اليوم.',
-      image_url: 'https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=900&q=85',
+      image_url: '/products/xiaomi.jpg',
       price: 540,
       is_offer: true,
       offer_price: 495
@@ -139,7 +139,7 @@ const defaults = {
       category_id: 'cat4',
       name: 'سماعات لاسلكية',
       description: 'صوت واضح واتصال لاسلكي مريح للاستخدام اليومي.',
-      image_url: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85',
+      image_url: '/products/headphones.jpg',
       price: 210,
       is_offer: false
     }
@@ -1402,7 +1402,17 @@ async function shareMessageWithImages({ title, message, items, logoUrl }) {
   const cardWidth = 350;
   const cardHeight = 160;
   const gap = 22;
-  const images = await Promise.all(items.map(item => loadCanvasImage(item.image_url)));
+  const localProductImages = {
+    p1001: '/products/phone.jpg',
+    p1002: '/products/iphone.jpg',
+    p1003: '/products/tv.jpg',
+    p1004: '/products/laptop.jpg',
+    p1005: '/products/xiaomi.jpg',
+    p1006: '/products/headphones.jpg'
+  };
+  const images = await Promise.all(items.map(item =>
+    loadCanvasImage(localProductImages[item.id], item.image_url)
+  ));
 
   items.forEach((item, index) => {
     const column = index % 3;
@@ -1458,13 +1468,14 @@ async function shareMessageWithImages({ title, message, items, logoUrl }) {
   alert('تم تنزيل صورة الرسالة. أرفقها في محادثة واتساب المدير المفتوحة.');
 }
 
-function loadCanvasImage(url) {
-  if (!url) return Promise.resolve(null);
+function loadCanvasImage(url, fallbackUrl) {
+  if (!url && !fallbackUrl) return Promise.resolve(null);
 
   const sources = [
     url,
-    `https://images.weserv.nl/?url=${encodeURIComponent(url)}`
-  ];
+    fallbackUrl,
+    fallbackUrl ? `https://images.weserv.nl/?url=${encodeURIComponent(fallbackUrl)}` : null
+  ].filter(Boolean).filter((source, index, list) => list.indexOf(source) === index);
 
   return new Promise(resolve => {
     const trySource = index => {
