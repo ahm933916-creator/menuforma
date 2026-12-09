@@ -1329,10 +1329,10 @@ function showMessagePreview({ title, description, recipient, message, items = []
       ` : ''}
       <div class="actions message-preview-actions">
         <button type="button" id="sendWhatsApp">إرسال عبر واتساب</button>
-        <button type="button" class="secondary" id="shareMessageImage">فتح نسخة للتصوير</button>
+        <button type="button" class="secondary" id="shareMessageImage">إرسال الرسالة مع الصور</button>
         <button type="button" class="secondary" id="closeMessagePreview">إغلاق</button>
       </div>
-      <small class="muted">الإرسال المباشر يرسل النص إلى رقم المدير. لإرسال الصور، افتح النسخة الجاهزة وخذ لقطة شاشة لها ثم أرسلها عبر واتساب.</small>
+      <small class="muted">الإرسال المباشر يرسل النص إلى رقم المدير. ولإرفاق الصور، استخدم «إرسال الرسالة مع الصور» ثم اختر واتساب من قائمة المشاركة.</small>
     </div>
   `;
   document.body.append(modal);
@@ -1347,54 +1347,16 @@ function showMessagePreview({ title, description, recipient, message, items = []
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
   };
   modal.querySelector('#shareMessageImage').onclick = async event => {
-    openScreenshotView({ title, message, items });
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = 'جاري تجهيز الصورة...';
+    try {
+      await shareMessageWithImages({ title, message, items, logoUrl: settings.logo_url });
+    } finally {
+      button.disabled = false;
+      button.textContent = 'إرسال الرسالة مع الصور';
+    }
   };
-  modal.onclick = event => { if (event.target === modal) modal.remove(); };
-}
-
-function openScreenshotView({ title, message, items }) {
-  const localProductImages = {
-    p1001: '/products/phone.jpg',
-    p1002: '/products/iphone.jpg',
-    p1003: '/products/tv.jpg',
-    p1004: '/products/laptop.jpg',
-    p1005: '/products/xiaomi.jpg',
-    p1006: '/products/headphones.jpg'
-  };
-  const modal = document.createElement('div');
-  modal.className = 'modal screenshot-modal';
-  modal.innerHTML = `
-    <div class="screenshot-sheet" role="dialog" aria-modal="true" aria-label="نسخة الطلب الجاهزة للتصوير">
-      <header class="screenshot-header">
-        <img src="${esc(settings.logo_url || '/icon.svg')}" alt="شعار المتجر">
-        <h1>${esc(settings.store_name || title)}</h1>
-      </header>
-      <div class="screenshot-body">
-        <h2>${esc(title)}</h2>
-        <pre class="screenshot-message">${esc(message)}</pre>
-        <section class="screenshot-products">
-          ${items.map(item => `
-            <article class="screenshot-product">
-              <img src="${esc(localProductImages[item.id] || item.image_url || '/icon.svg')}" alt="${esc(item.name)}">
-              <div>
-                <strong>${esc(item.name)}</strong>
-                <span>الكمية: ${item.quantity}</span>
-                <b>${money(item.price * item.quantity)}</b>
-              </div>
-            </article>
-          `).join('')}
-        </section>
-      </div>
-      <div class="screenshot-actions">
-        <button type="button" id="printScreenshot">طباعة أو حفظ PDF</button>
-        <button type="button" class="secondary" id="closeScreenshot">إغلاق</button>
-      </div>
-      <p class="screenshot-hint">خذ لقطة شاشة لهذه الصفحة لإرسال الطلب مع الصور عبر واتساب.</p>
-    </div>
-  `;
-  document.body.append(modal);
-  modal.querySelector('#closeScreenshot').onclick = () => modal.remove();
-  modal.querySelector('#printScreenshot').onclick = () => window.print();
   modal.onclick = event => { if (event.target === modal) modal.remove(); };
 }
 
