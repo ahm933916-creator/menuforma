@@ -1,5 +1,7 @@
 
 import { createClient } from '@supabase/supabase-js';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 import './style.css';
 
 const env = import.meta.env;
@@ -1364,28 +1366,59 @@ function showMessagePreview({ title, description, recipient, message, items = []
   modal.onclick = event => { if (event.target === modal) modal.remove(); };
 }
 
-function openPdfInvoice({ title, message, items }) {
+async function openPdfInvoice({ title, message, items }) {
   const localProductImages = {
     p1001: '/products/phone.jpg', p1002: '/products/iphone.jpg', p1003: '/products/tv.jpg',
     p1004: '/products/laptop.jpg', p1005: '/products/xiaomi.jpg', p1006: '/products/headphones.jpg'
   };
-  const invoiceWindow = window.open('', '_blank');
-  if (!invoiceWindow) {
-    alert('اسمح بفتح النوافذ المنبثقة لإنشاء ملف PDF.');
-    return;
-  }
-  invoiceWindow.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
-    <title>${esc(settings.store_name || 'فاتورة الطلب')}</title>
-    <style>
-      @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;padding:20px;background:#fff;color:#20352a;font-family:Arial,sans-serif}.invoice{width:100%;max-width:1120px;margin:auto}.head{display:flex;align-items:center;justify-content:space-between;padding:18px 26px;border-radius:14px;background:#19784d;color:#fff}.head img{width:64px;height:64px;object-fit:contain;border-radius:12px;background:#fff}h1{margin:0;font-size:30px}h2{color:#12643e;margin:18px 0 8px}.details{white-space:pre-wrap;font-size:16px;line-height:1.55}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}.product{display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;background:#e5f2e9;break-inside:avoid}.product img{width:86px;height:86px;object-fit:cover;border-radius:10px;background:#fff}.product-info{display:grid;gap:4px;font-size:14px}.product-info strong{font-size:16px}.product-info span{color:#75877b}.total{margin-top:16px;padding-top:10px;border-top:2px solid #19784d;font-size:20px;font-weight:800}@media print{body{padding:0}}@media(max-width:700px){.products{grid-template-columns:1fr}body{padding:12px}}
-    </style></head><body><main class="invoice">
-      <header class="head"><img src="${esc(settings.logo_url || '/icon.svg')}" alt="شعار المتجر" onerror="this.src='/icon.svg'"><h1>${esc(settings.store_name || title)}</h1></header>
-      <h2>${esc(title)}</h2><div class="details">${esc(message)}</div><section class="products">
-      ${items.map(item => `<article class="product"><img src="${esc(localProductImages[item.id] || item.image_url || '/icon.svg')}" alt="${esc(item.name)}" onerror="this.src='/icon.svg'"><div class="product-info"><strong>${esc(item.name)}</strong><span>الكمية: ${item.quantity}</span><b>${money(item.price * item.quantity)}</b></div></article>`).join('')}
-      </section><div class="total">الإجمالي: ${money(items.reduce((sum, item) => sum + item.price * item.quantity, 0))}</div>
-    </main></body></html>`);
-  invoiceWindow.document.close();
-  invoiceWindow.addEventListener('load', () => setTimeout(() => invoiceWindow.print(), 700), { once: true });
+  const pdfWindow = window.open('about:blank', '_blank');
+  if (!pdfWindow) return alert('اسمح بفتح النوافذ المنبثقة لفتح ملف PDF.');
+
+  const invoice = document.createElement('section');
+  invoice.dir = 'rtl';
+  invoice.style.cssText = 'position:fixed;left:-10000px;top:0;width:1120px;height:790px;padding:26px;background:#fff;color:#20352a;font-family:Tajawal,Cairo,Arial,sans-serif;z-index:-1;';
+  invoice.innerHTML = `
+    <header style="height:92px;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-radius:14px;background:#19784d;color:#fff;">
+      <img src="${esc(settings.logo_url || '/icon.svg')}" style="width:64px;height:64px;object-fit:contain;border-radius:12px;background:#fff" onerror="this.src='/icon.svg'">
+      <h1 style="margin:0;font-size:32px">${esc(settings.store_name || title)}</h1>
+    </header>
+    <h2 style="margin:16px 0 10px;color:#12643e;font-size:24px">${esc(title)}</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;padding:12px 16px;border:1px solid #dce6df;border-radius:12px;background:#f7faf7;font-size:18px;line-height:1.5">
+      ${message.split('\n').filter(line => !line.startsWith('ملاحظات:') && line.trim() && !line.startsWith('طلب جديد') && !line.startsWith('الإجمالي:') && !line.match(/^[-\s]*$/)).map(line => `<span>${esc(line)}</span>`).join('')}
+    </div>
+    <section style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px">
+      ${items.map(item => `<article style="height:150px;display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;background:#e5f2e9;overflow:hidden">
+        <img src="${esc(localProductImages[item.id] || item.image_url || '/icon.svg')}" style="width:118px;height:118px;flex:0 0 118px;object-fit:cover;border-radius:10px;background:#fff" onerror="this.src='/icon.svg'">
+        <div style="display:grid;gap:5px;font-size:16px;min-width:0"><strong style="font-size:18px">${esc(item.name)}</strong><span>الكمية: ${item.quantity}</span><b>${money(item.price * item.quantity)}</b></div>
+      </article>`).join('')}
+    </section>
+    <div style="margin-top:16px;padding-top:10px;border-top:2px solid #19784d;font-size:22px;font-weight:800">الإجمالي: ${money(items.reduce((sum, item) => sum + item.price * item.quantity, 0))}</div>
+  `;
+  document.body.append(invoice);
+
+  const images = [...invoice.querySelectorAll('img')];
+  await Promise.all(images.map(image => image.complete
+    ? Promise.resolve()
+    : new Promise(resolve => { image.onload = resolve; image.onerror = resolve; })));
+
+  html2canvas(invoice, { scale: 2, useCORS: true, backgroundColor: '#ffffff' })
+    .then(canvas => {
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const pageWidth = 297;
+      const pageHeight = 210;
+      const ratio = Math.min(pageWidth / canvas.width, pageHeight / canvas.height);
+      const width = canvas.width * ratio;
+      const height = canvas.height * ratio;
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', (pageWidth - width) / 2, (pageHeight - height) / 2, width, height);
+      const blobUrl = URL.createObjectURL(pdf.output('blob'));
+      pdfWindow.location.href = blobUrl;
+      document.body.removeChild(invoice);
+    })
+    .catch(() => {
+      document.body.removeChild(invoice);
+      pdfWindow.close();
+      alert('تعذر إنشاء ملف PDF. حاول مرة أخرى.');
+    });
 }
 
 async function shareMessageWithImages({ title, message, items, logoUrl }) {
