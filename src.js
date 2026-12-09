@@ -1329,6 +1329,7 @@ function showMessagePreview({ title, description, recipient, message, items = []
       ` : ''}
       <div class="actions message-preview-actions">
         <button type="button" id="sendWhatsApp">إرسال عبر واتساب</button>
+        <button type="button" class="secondary" id="createPdf">إنشاء فاتورة PDF</button>
         <button type="button" class="secondary" id="shareMessageImage">إرسال الرسالة مع الصور</button>
         <button type="button" class="secondary" id="closeMessagePreview">إغلاق</button>
       </div>
@@ -1346,6 +1347,7 @@ function showMessagePreview({ title, description, recipient, message, items = []
     }
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
   };
+  modal.querySelector('#createPdf').onclick = () => openPdfInvoice({ title, message, items });
   modal.querySelector('#shareMessageImage').onclick = async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -1358,6 +1360,30 @@ function showMessagePreview({ title, description, recipient, message, items = []
     }
   };
   modal.onclick = event => { if (event.target === modal) modal.remove(); };
+}
+
+function openPdfInvoice({ title, message, items }) {
+  const localProductImages = {
+    p1001: '/products/phone.jpg', p1002: '/products/iphone.jpg', p1003: '/products/tv.jpg',
+    p1004: '/products/laptop.jpg', p1005: '/products/xiaomi.jpg', p1006: '/products/headphones.jpg'
+  };
+  const invoiceWindow = window.open('', '_blank');
+  if (!invoiceWindow) {
+    alert('اسمح بفتح النوافذ المنبثقة لإنشاء ملف PDF.');
+    return;
+  }
+  invoiceWindow.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+    <title>${esc(settings.store_name || 'فاتورة الطلب')}</title>
+    <style>
+      *{box-sizing:border-box}body{margin:0;padding:28px;background:#fff;color:#20352a;font-family:Arial,sans-serif}.invoice{max-width:900px;margin:auto}.head{display:flex;align-items:center;justify-content:space-between;padding:22px 28px;border-radius:14px;background:#19784d;color:#fff}.head img{width:72px;height:72px;object-fit:contain;border-radius:12px;background:#fff}h1{margin:0;font-size:32px}h2{color:#12643e;margin:26px 0 12px}.details{white-space:pre-wrap;font-size:18px;line-height:1.85}.products{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:22px}.product{display:flex;align-items:center;gap:14px;padding:12px;border-radius:12px;background:#e5f2e9;break-inside:avoid}.product img{width:100px;height:100px;object-fit:cover;border-radius:10px;background:#fff}.product-info{display:grid;gap:5px;font-size:16px}.product-info strong{font-size:18px}.product-info span{color:#75877b}.total{margin-top:24px;padding-top:16px;border-top:2px solid #19784d;font-size:22px;font-weight:800}.print-note{margin-top:24px;color:#75877b;font-size:13px}@media print{body{padding:0}.print-note{display:none}}@media(max-width:600px){.products{grid-template-columns:1fr}body{padding:12px}}
+    </style></head><body><main class="invoice">
+      <header class="head"><img src="${esc(settings.logo_url || '/icon.svg')}" alt="شعار المتجر" onerror="this.src='/icon.svg'"><h1>${esc(settings.store_name || title)}</h1></header>
+      <h2>${esc(title)}</h2><div class="details">${esc(message)}</div><section class="products">
+      ${items.map(item => `<article class="product"><img src="${esc(localProductImages[item.id] || item.image_url || '/icon.svg')}" alt="${esc(item.name)}" onerror="this.src='/icon.svg'"><div class="product-info"><strong>${esc(item.name)}</strong><span>الكمية: ${item.quantity}</span><b>${money(item.price * item.quantity)}</b></div></article>`).join('')}
+      </section><div class="total">الإجمالي: ${money(items.reduce((sum, item) => sum + item.price * item.quantity, 0))}</div><p class="print-note">اختر «طباعة» ثم «حفظ بصيغة PDF» لإرسال الفاتورة إلى المدير.</p>
+    </main></body></html>`);
+  invoiceWindow.document.close();
+  invoiceWindow.addEventListener('load', () => setTimeout(() => invoiceWindow.print(), 700), { once: true });
 }
 
 async function shareMessageWithImages({ title, message, items, logoUrl }) {
