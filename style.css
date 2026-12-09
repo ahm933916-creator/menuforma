@@ -2127,6 +2127,17 @@ body.menu-open {
   font-weight: 700;
 }
 
+.order-needs-edit {
+  color: #c62828 !important;
+  font-weight: 800;
+}
+
+.order-pdf-button {
+  width: fit-content;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
 .my-order small {
   color: var(--text-muted);
 }

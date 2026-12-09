@@ -1043,7 +1043,10 @@ async function openCustomerOrders() {
   const digits = phone.replace(/\D/g, '');
   const matches = orders.filter(order =>
     String(order.customer_phone || '').replace(/\D/g, '') === digits
-  );
+  ).sort((a, b) => {
+    const needsEdit = item => item.status === 'يحتاج تعديل' ? 0 : 1;
+    return needsEdit(a) - needsEdit(b) || new Date(b.created_at) - new Date(a.created_at);
+  });
   const modal = document.createElement('div');
   modal.className = 'modal';
   modal.innerHTML = `
@@ -1053,8 +1056,9 @@ async function openCustomerOrders() {
         ${matches.map(order => `
           <article class="my-order">
             <b>طلب بتاريخ ${new Date(order.created_at).toLocaleString('ar')}</b>
-            <span>${esc(order.status || 'جديد')} · ${money(order.total)}</span>
+            <span class="${order.status === 'يحتاج تعديل' ? 'order-needs-edit' : ''}">${esc(order.status || 'جديد')} · ${money(order.total)}</span>
             <small>${(order.items || []).map(item => `${esc(item.name)} × ${item.quantity}`).join('، ')}</small>
+            <button type="button" class="secondary order-pdf-button" data-customer-pdf-order="${esc(order.id)}">فتح PDF</button>
             ${canEditOrder(order)
               ? `<button type="button" class="secondary order-edit-button" data-edit-order="${esc(order.id)}">تعديل الطلب</button>`
               : '<small class="order-locked">لا يمكن تعديل الطلب الآن، يرجى التواصل معنا.</small>'}
@@ -1072,6 +1076,12 @@ async function openCustomerOrders() {
       if (!order) return;
       modal.remove();
       openOrderEditDialog(order);
+    };
+  });
+  modal.querySelectorAll('[data-customer-pdf-order]').forEach(button => {
+    button.onclick = () => {
+      const order = orders.find(item => item.id === button.dataset.customerPdfOrder);
+      if (order) openOrderPdf(order);
     };
   });
   modal.onclick = event => {
@@ -1687,21 +1697,7 @@ async function checkout(formData) {
   cart = [];
   refreshCart();
 
-  const msg = `
-طلب جديد ${order.id}
-التاريخ: ${new Date(order.created_at).toLocaleString('ar')}
-الاسم: ${full_name}
-الهاتف: ${phone}
-المدينة / المنطقة: ${region}
-العنوان: ${address_text}
-ملاحظات: ${notes || 'لا توجد'}
-
-${order.items.map(x =>
-  `${x.name} × ${x.quantity} = ${x.price * x.quantity}`
-).join('\n')}
-
-الإجمالي: ${order.total} ${settings.currency}
-`;
+  const msg = formatOrderMessage(order);
 
   await load();
   showMessagePreview({
@@ -1710,6 +1706,33 @@ ${order.items.map(x =>
     recipient: managerNumber() || 'لم يتم تحديد رقم المدير',
     message: msg,
     items: order.items,
+    date: new Date(order.created_at).toLocaleString('ar')
+  });
+}
+
+function formatOrderMessage(order) {
+  return `
+طلب جديد ${order.id}
+التاريخ: ${new Date(order.created_at).toLocaleString('ar')}
+الاسم: ${order.customer_name}
+الهاتف: ${order.customer_phone}
+المدينة / المنطقة: ${order.region}
+العنوان: ${order.address_text}
+ملاحظات: ${order.notes || 'لا توجد'}
+
+${(order.items || []).map(item =>
+  `${item.name} × ${item.quantity} = ${item.price * item.quantity}`
+).join('\n')}
+
+الإجمالي: ${order.total} ${settings.currency}
+`;
+}
+
+function openOrderPdf(order) {
+  openPdfInvoice({
+    title: settings.store_name || 'فاتورة الطلب',
+    message: formatOrderMessage(order),
+    items: order.items || [],
     date: new Date(order.created_at).toLocaleString('ar')
   });
 }
@@ -1744,9 +1767,14 @@ function adminView() {
 }
 
 function orderRecords(rows) {
-  return rows.map(o => `
+  return [...rows].sort((a, b) => {
+    const needsEdit = item => item.status === 'يحتاج تعديل' ? 0 : 1;
+    return needsEdit(a) - needsEdit(b) || new Date(b.created_at) - new Date(a.created_at);
+  }).map(o => `
     <article class="record">
       <b>${esc(o.customer_name)}</b> · ${esc(o.customer_phone)}
+
+      ${o.status === 'يحتاج تعديل' ? '<strong class="order-needs-edit">يحتاج تعديل</strong>' : ''}
 
       <p>
         ${new Date(o.created_at).toLocaleString('ar')}
@@ -1765,11 +1793,12 @@ function orderRecords(rows) {
       <label>
         حالة الطلب
         <select data-status="${o.id}">
-          ${['جديد', 'قيد التجهيز', 'جاهز', 'تم التسليم', 'ملغي'].map(st => `
+          ${['يحتاج تعديل', 'جديد', 'قيد التجهيز', 'جاهز', 'تم التسليم', 'ملغي'].map(st => `
             <option ${o.status === st ? 'selected' : ''}>${st}</option>
           `).join('')}
         </select>
       </label>
+      <button type="button" class="secondary order-pdf-button" data-pdf-order="${esc(o.id)}">فتح PDF</button>
     </article>
   `).join('') || '<p class="muted">لا توجد طلبات.</p>';
 }
@@ -2118,6 +2147,15 @@ function adminSection() {
           type="search"
           placeholder="ابحث بالاسم أو رقم الهاتف..."
         >
+        <select id="orderStatusFilter" aria-label="فلترة الطلبات حسب الحالة">
+          <option value="all">كل الطلبات</option>
+          <option value="يحتاج تعديل">يحتاج تعديل</option>
+          <option value="جديد">جديد</option>
+          <option value="قيد التجهيز">قيد التجهيز</option>
+          <option value="جاهز">جاهز</option>
+          <option value="تم التسليم">تم التسليم</option>
+          <option value="ملغي">ملغي</option>
+        </select>
       </div>
 
       <div id="orderList">
@@ -2369,45 +2407,39 @@ function bindAdmin() {
     };
   });
 
-  document.querySelectorAll('[data-status]').forEach(sel => {
-    sel.onchange = async () => {
-      const o = orders.find(x => x.id === sel.dataset.status);
-      if (!o) return;
-
-      o.status = sel.value;
-
-      await put('orders', o);
-      orders = await all('orders');
-
-      alert('تم تحديث حالة الطلب');
-    };
-  });
-
   const os = document.querySelector('#orderSearch');
-
-  os?.addEventListener('input', () => {
-    const q = os.value.trim().toLocaleLowerCase('ar');
-
-    document.querySelector('#orderList').innerHTML = orderRecords(
-      orders.filter(o =>
-        `${o.customer_name} ${o.customer_phone}`
-          .toLocaleLowerCase('ar')
-          .includes(q)
-      )
-    );
-
+  const orderStatusFilter = document.querySelector('#orderStatusFilter');
+  const bindOrderRows = () => {
     document.querySelectorAll('[data-status]').forEach(sel => {
       sel.onchange = async () => {
-        const o = orders.find(x => x.id === sel.dataset.status);
-
-        if (o) {
-          o.status = sel.value;
-          await put('orders', o);
-          orders = await all('orders');
-        }
+        const order = orders.find(item => item.id === sel.dataset.status);
+        if (!order) return;
+        order.status = sel.value;
+        await put('orders', order);
+        orders = await all('orders');
+        render();
       };
     });
-  });
+    document.querySelectorAll('[data-pdf-order]').forEach(button => {
+      button.onclick = () => {
+        const order = orders.find(item => item.id === button.dataset.pdfOrder);
+        if (order) openOrderPdf(order);
+      };
+    });
+  };
+  const renderFilteredOrders = () => {
+    const query = os?.value.trim().toLocaleLowerCase('ar') || '';
+    const status = orderStatusFilter?.value || 'all';
+    const filtered = orders.filter(order =>
+      (status === 'all' || order.status === status) &&
+      `${order.customer_name} ${order.customer_phone}`.toLocaleLowerCase('ar').includes(query)
+    );
+    document.querySelector('#orderList').innerHTML = orderRecords(filtered);
+    bindOrderRows();
+  };
+  os?.addEventListener('input', renderFilteredOrders);
+  orderStatusFilter?.addEventListener('change', renderFilteredOrders);
+  bindOrderRows();
 
   document.querySelector('#exportBackup')
     ?.addEventListener('click', exportBackup);
