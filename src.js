@@ -1334,10 +1334,9 @@ function showMessagePreview({ title, description, recipient, message, items = []
       <div class="actions message-preview-actions">
         <button type="button" id="sendWhatsApp">إرسال عبر واتساب</button>
         <button type="button" class="secondary" id="createPdf">إنشاء فاتورة PDF</button>
-        <button type="button" class="secondary" id="shareMessageImage">إرسال الرسالة مع الصور</button>
         <button type="button" class="secondary" id="closeMessagePreview">إغلاق</button>
       </div>
-      <small class="muted">الإرسال المباشر يرسل النص إلى رقم المدير. ولإرفاق الصور، استخدم «إرسال الرسالة مع الصور» ثم اختر واتساب من قائمة المشاركة.</small>
+      <small class="muted">الإرسال المباشر يرسل نص الطلب، أو يمكنك إنشاء فاتورة PDF منسقة بالصور.</small>
     </div>
   `;
   document.body.append(modal);
@@ -1352,17 +1351,6 @@ function showMessagePreview({ title, description, recipient, message, items = []
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
   };
   modal.querySelector('#createPdf').onclick = () => openPdfInvoice({ title, message, items });
-  modal.querySelector('#shareMessageImage').onclick = async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    button.textContent = 'جاري تجهيز الصورة...';
-    try {
-      await shareMessageWithImages({ title, message, items, logoUrl: settings.logo_url });
-    } finally {
-      button.disabled = false;
-      button.textContent = 'إرسال الرسالة مع الصور';
-    }
-  };
   modal.onclick = event => { if (event.target === modal) modal.remove(); };
 }
 
@@ -1376,17 +1364,22 @@ async function openPdfInvoice({ title, message, items }) {
 
   const invoice = document.createElement('section');
   invoice.dir = 'rtl';
-  invoice.style.cssText = 'position:fixed;left:-10000px;top:0;width:1120px;height:790px;padding:26px;background:#fff;color:#20352a;font-family:Tajawal,Cairo,Arial,sans-serif;z-index:-1;';
+  invoice.style.cssText = 'position:fixed;left:-10000px;top:0;width:1120px;padding:26px;background:#fff;color:#20352a;font-family:Tajawal,Cairo,Arial,sans-serif;z-index:-1;box-sizing:border-box;';
+  const customerLines = message
+    .split(/\n\s*\n/)[0]
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line && !line.startsWith('ملاحظات:') && !line.startsWith('طلب جديد'));
   invoice.innerHTML = `
     <header style="height:92px;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-radius:14px;background:#19784d;color:#fff;">
       <img src="${esc(settings.logo_url || '/icon.svg')}" style="width:64px;height:64px;object-fit:contain;border-radius:12px;background:#fff" onerror="this.src='/icon.svg'">
       <h1 style="margin:0;font-size:32px">${esc(settings.store_name || title)}</h1>
     </header>
-    <h2 style="margin:16px 0 10px;color:#12643e;font-size:24px">${esc(title)}</h2>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;padding:12px 16px;border:1px solid #dce6df;border-radius:12px;background:#f7faf7;font-size:18px;line-height:1.5">
-      ${message.split('\n').filter(line => !line.startsWith('ملاحظات:') && line.trim() && !line.startsWith('طلب جديد') && !line.startsWith('الإجمالي:') && !line.match(/^[-\s]*$/)).map(line => `<span>${esc(line)}</span>`).join('')}
+    <h2 style="margin:12px 0 7px;color:#12643e;font-size:24px">${esc(title)}</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;padding:8px 16px;border:1px solid #dce6df;border-radius:12px;background:#f7faf7;font-size:18px;line-height:1.45">
+      ${customerLines.map(line => `<span>${esc(line)}</span>`).join('')}
     </div>
-    <section style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px">
+    <section style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px">
       ${items.map(item => `<article style="height:150px;display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;background:#e5f2e9;overflow:hidden">
         <img src="${esc(localProductImages[item.id] || item.image_url || '/icon.svg')}" style="width:118px;height:118px;flex:0 0 118px;object-fit:cover;border-radius:10px;background:#fff" onerror="this.src='/icon.svg'">
         <div style="display:grid;gap:5px;font-size:16px;min-width:0"><strong style="font-size:18px">${esc(item.name)}</strong><span>الكمية: ${item.quantity}</span><b>${money(item.price * item.quantity)}</b></div>
@@ -1406,10 +1399,24 @@ async function openPdfInvoice({ title, message, items }) {
       const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       const pageWidth = 297;
       const pageHeight = 210;
-      const ratio = Math.min(pageWidth / canvas.width, pageHeight / canvas.height);
-      const width = canvas.width * ratio;
-      const height = canvas.height * ratio;
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', (pageWidth - width) / 2, (pageHeight - height) / 2, width, height);
+      const margin = 8;
+      const contentWidth = pageWidth - margin * 2;
+      const contentHeight = pageHeight - margin * 2;
+      const pagePixelHeight = Math.floor(canvas.width * contentHeight / contentWidth);
+      let offset = 0;
+      let pageIndex = 0;
+      while (offset < canvas.height) {
+        if (pageIndex > 0) pdf.addPage();
+        const sliceHeight = Math.min(pagePixelHeight, canvas.height - offset);
+        const slice = document.createElement('canvas');
+        slice.width = canvas.width;
+        slice.height = sliceHeight;
+        slice.getContext('2d').drawImage(canvas, 0, offset, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
+        const renderedHeight = sliceHeight / canvas.width * contentWidth;
+        pdf.addImage(slice.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, contentWidth, renderedHeight);
+        offset += sliceHeight;
+        pageIndex++;
+      }
       const blobUrl = URL.createObjectURL(pdf.output('blob'));
       pdfWindow.location.href = blobUrl;
       document.body.removeChild(invoice);
