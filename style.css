@@ -830,6 +830,24 @@ tr:hover td {
   min-width: 130px;
 }
 
+.message-preview-actions #sendWhatsApp {
+  background: #1b9b61;
+}
+
+.message-preview-actions #sendWhatsApp:hover {
+  background: #14794a;
+}
+
+.message-preview-actions #shareMessageImage {
+  background: #edf3ee;
+  color: var(--primary-dark);
+}
+
+.message-preview-actions button:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
 .danger {
   background: var(--danger);
 }

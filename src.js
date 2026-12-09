@@ -1328,28 +1328,121 @@ function showMessagePreview({ title, description, recipient, message, items = []
         </div>
       ` : ''}
       <div class="actions message-preview-actions">
-        <button type="button" id="copyMessage">نسخ الرسالة</button>
+        <button type="button" id="sendWhatsApp">إرسال عبر واتساب</button>
+        <button type="button" class="secondary" id="shareMessageImage">إرسال الرسالة مع الصور</button>
         <button type="button" class="secondary" id="closeMessagePreview">إغلاق</button>
       </div>
-      <small class="muted">لم يتم فتح واتساب ويب. يمكنك نسخ الرسالة ومشاركتها لاحقاً من التطبيق الذي تختاره.</small>
+      <small class="muted">الإرسال المباشر يرسل النص إلى رقم المدير. ولإرفاق الصور، استخدم «إرسال الرسالة مع الصور» ثم اختر واتساب من قائمة المشاركة.</small>
     </div>
   `;
   document.body.append(modal);
 
   modal.querySelector('#closeMessagePreview').onclick = () => modal.remove();
-  modal.querySelector('#copyMessage').onclick = async () => {
-    const text = modal.querySelector('#messagePreviewText').value;
+  modal.querySelector('#sendWhatsApp').onclick = () => {
+    const phone = managerNumber();
+    if (!phone) {
+      alert('أضف رقم واتساب المدير من إعدادات المتجر أولاً.');
+      return;
+    }
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+  };
+  modal.querySelector('#shareMessageImage').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = 'جاري تجهيز الصورة...';
     try {
-      await navigator.clipboard.writeText(text);
-      modal.querySelector('#copyMessage').textContent = 'تم نسخ الرسالة';
-    } catch {
-      const textarea = modal.querySelector('#messagePreviewText');
-      textarea.select();
-      document.execCommand('copy');
-      modal.querySelector('#copyMessage').textContent = 'تم نسخ الرسالة';
+      await shareMessageWithImages({ title, message, items });
+    } finally {
+      button.disabled = false;
+      button.textContent = 'إرسال الرسالة مع الصور';
     }
   };
   modal.onclick = event => { if (event.target === modal) modal.remove(); };
+}
+
+async function shareMessageWithImages({ title, message, items }) {
+  const canvas = document.createElement('canvas');
+  const width = 1200;
+  const itemRows = Math.max(1, Math.ceil(items.length / 3));
+  const height = 300 + itemRows * 190 + Math.min(900, message.split('\n').length * 34);
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#f7f8f2';
+  context.fillRect(0, 0, width, height);
+  context.direction = 'rtl';
+  context.textAlign = 'right';
+  context.fillStyle = '#19784d';
+  context.fillRect(0, 0, width, 118);
+  context.fillStyle = '#ffffff';
+  context.font = '800 42px Tajawal, Arial';
+  context.fillText(title, width - 55, 72);
+  context.fillStyle = '#20352a';
+  context.font = '28px Tajawal, Arial';
+
+  const lines = message.split('\n').slice(0, 24);
+  lines.forEach((line, index) => context.fillText(line, width - 55, 175 + index * 34));
+
+  const imageStartY = 205 + lines.length * 34;
+  const cardWidth = 350;
+  const cardHeight = 160;
+  const gap = 22;
+  const loadImage = item => new Promise(resolve => {
+    if (!item.image_url) return resolve(null);
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = item.image_url;
+  });
+  const images = await Promise.all(items.map(loadImage));
+
+  items.forEach((item, index) => {
+    const column = index % 3;
+    const row = Math.floor(index / 3);
+    const x = width - 55 - cardWidth - column * (cardWidth + gap);
+    const y = imageStartY + row * (cardHeight + gap);
+    context.fillStyle = '#ffffff';
+    context.roundRect(x, y, cardWidth, cardHeight, 18);
+    context.fill();
+    context.fillStyle = '#e5f2e9';
+    context.roundRect(x + cardWidth - 135, y + 15, 115, 115, 14);
+    context.fill();
+    if (images[index]) {
+      context.save();
+      context.beginPath();
+      context.roundRect(x + cardWidth - 135, y + 15, 115, 115, 14);
+      context.clip();
+      context.drawImage(images[index], x + cardWidth - 135, y + 15, 115, 115);
+      context.restore();
+    }
+    context.fillStyle = '#20352a';
+    context.font = '800 23px Tajawal, Arial';
+    context.fillText(String(item.name).slice(0, 17), x + cardWidth - 155, y + 57);
+    context.fillStyle = '#75877b';
+    context.font = '20px Tajawal, Arial';
+    context.fillText(`الكمية: ${item.quantity}`, x + cardWidth - 155, y + 93);
+    context.fillText(`${item.price * item.quantity} ${settings.currency}`, x + cardWidth - 155, y + 123);
+  });
+
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('تعذر تجهيز صورة الرسالة');
+  const file = new File([blob], 'talabati-order.png', { type: 'image/png' });
+
+  if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+    await navigator.share({ title, text: message, files: [file] });
+    return;
+  }
+
+  const downloadUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = downloadUrl;
+  link.download = 'talabati-order.png';
+  link.click();
+  URL.revokeObjectURL(downloadUrl);
+  const phone = managerNumber();
+  if (phone) window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+  alert('تم تنزيل صورة الرسالة. أرفقها في محادثة واتساب المدير المفتوحة.');
 }
 
 async function checkout(formData) {
